@@ -68,13 +68,25 @@ Results of the first three are in `results/` and discussed in `docs/phase1_repor
 
 ## Phase 2 tests
 
-Hand-calculation checks of the ported drone (force, torque about each axis, hover, free fall,
-motor step response). Tolerances and their reasons are in each test's docstring.
+Hand-calculation checks of the ported drone. Tolerances and their reasons are in each test's
+docstring. The two simulation test files each start their own simulation (one without gravity,
+one with), so each runs in its own pytest process:
 
-    uv run --extra isaacsim --with pytest python -m pytest \
-        ../arl-newton-port/tests -q -s 2>&1 | tee ../arl-newton-port/results/phase2_tests.log
+    cd ~/Documents/Coding/vivaan/drone-ws/IsaacLab
+    T=../arl-newton-port/tests; R=../arl-newton-port/results
+    PYT="uv run --extra isaacsim --with pytest python -m pytest -q -s"
+
+    $PYT $T/test_upstream_copy.py              2>&1 | tee $R/phase2_upstream_copy.log
+    $PYT $T/test_newton_multirotor_dynamics.py 2>&1 | tee $R/phase2_dynamics.log
+    $PYT $T/test_newton_multirotor_gravity.py  2>&1 | tee $R/phase2_gravity.log
 
 `-s` shows the measured numbers, printed with a `[PHASE2]` prefix.
+
+| File | Checks |
+|---|---|
+| `test_upstream_copy.py` | the ten copied methods match the Isaac Lab checkout |
+| `test_newton_multirotor_dynamics.py` | mass and inertia, constant force, torque about each axis, motor step response |
+| `test_newton_multirotor_gravity.py` | free fall, hover drift over 5 s |
 
 ## Regenerating the asset class
 

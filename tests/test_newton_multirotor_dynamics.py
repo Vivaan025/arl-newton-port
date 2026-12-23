@@ -1,8 +1,8 @@
-"""Phase 2: the ported drone's motion against hand calculations.
+"""Phase 2: the ported drone's motion against hand calculations, gravity off.
 
-One drone on Newton (MJWarp, dt = 0.01 s, one substep), gravity off unless a test turns it on.
-The motor parameters, which the stock config samples at random per rotor, are pinned to single
-values here so that every expected number can be written down in advance.
+One drone on Newton (MJWarp, dt = 0.01 s, one substep). The motor parameters, which the stock
+config samples at random per rotor, are pinned to single values so that every expected number
+can be written down in advance.
 
 Each test puts the drone back at rest at the origin and sets the motor state directly, so a
 test that needs a constant thrust gets one from the first step instead of a motor transient.
@@ -10,44 +10,30 @@ test that needs a constant thrust gets one from the first step instead of a moto
 Expected values come from rigid-body mechanics and from the masses and inertias that the
 simulation reports per body; nothing is fitted to the simulated motion. Tolerances are stated
 with each check. Numbers worth reading are printed with a ``[PHASE2]`` prefix (run with ``-s``).
+
+Run this file in its own pytest process: it starts a simulation at import, and the gravity
+tests in ``test_newton_multirotor_gravity.py`` need a different one.
 """
 
 import math
 
-from isaaclab_newton.physics import MJWarpSolverCfg, NewtonCfg
+from drone_test_utils import DT, TAU_DEC, TAU_INC, THRUST_CONST, newton_sim_cfg
 
-from isaaclab.sim import SimulationCfg
 from isaaclab.test.utils import launch_test_simulation
 
-DT = 0.01
-DEVICE = "cuda:0"
-SIM_CFG = SimulationCfg(
-    device=DEVICE,
-    dt=DT,
-    gravity=(0.0, 0.0, 0.0),
-    physics=NewtonCfg(solver_cfg=MJWarpSolverCfg(), num_substeps=1),
-    # Thrusters run in Isaac Lab, not as Newton-native actuators (as in the ARL drone tasks).
-    use_newton_actuators=False,
-)
-launch_test_simulation(SIM_CFG, device=DEVICE)
+SIM_CFG = newton_sim_cfg(gravity=(0.0, 0.0, 0.0))
+launch_test_simulation(SIM_CFG, device=SIM_CFG.device)
 
 import pytest
 import torch
-import warp as wp
-from newton import ModelFlags
+from drone_test_utils import put_at_rest, spawn_drone, step, vehicle_inertial_properties
 
-import isaaclab.sim as sim_utils
-from isaaclab.assets import AssetBaseCfg
-from isaaclab.scene import InteractiveSceneCfg
-from isaaclab.sim import SimulationContext
-from isaaclab.utils import instantiate, replace
 
-from arl_newton_port.assets import ARL_ROBOT_1_NEWTON_CFG
+@pytest.fixture(scope="module")
+def drone():
+    """One Newton multirotor with pinned motor parameters, shared by every test in this module."""
+    yield spawn_drone(SIM_CFG)
 
-# Pinned motor parameters (the stock config samples from ranges around these).
-TAU_INC = 0.05
-TAU_DEC = 0.005
-THRUST_CONST = 1.0e-5
 
 # Rotor order: back_left, back_right, front_left, front_right. Sign patterns that excite one
 # body axis each, read off the rows of the allocation matrix.
@@ -56,94 +42,6 @@ AXIS_PATTERNS = {
     "pitch": (1, (-1.0, 1.0, 1.0, -1.0)),
     "yaw": (2, (-1.0, 1.0, -1.0, 1.0)),
 }
-
-GRAVITY = 9.81
-
-
-@pytest.fixture(scope="module")
-def drone():
-    """One Newton multirotor with pinned motor parameters, shared by every test in this module."""
-    thrusters = replace(
-        ARL_ROBOT_1_NEWTON_CFG.actuators["thrusters"],
-        dt=DT,
-        tau_inc_range=(TAU_INC, TAU_INC),
-        tau_dec_range=(TAU_DEC, TAU_DEC),
-        thrust_const_range=(THRUST_CONST, THRUST_CONST),
-    )
-    cfg = replace(ARL_ROBOT_1_NEWTON_CFG, prim_path="/World/Origin.*/Robot", actuators={"thrusters": thrusters})
-
-    scene_cfg = InteractiveSceneCfg(num_envs=1, env_spacing=0.0)
-    scene_cfg.world = AssetBaseCfg(prim_path="/World")
-    sim = SimulationContext(SIM_CFG)
-    sim_utils.create_prim("/World/Origin1", "Xform", translation=(0.0, 0.0, 0.0))
-    robot = instantiate(cfg)
-    _scene = instantiate(scene_cfg)
-    sim.reset()
-    robot.update(DT)
-    yield sim, robot
-
-
-def put_at_rest(robot, thrust_per_rotor) -> torch.Tensor:
-    """Return the drone to the origin at rest with every motor already producing the given thrust.
-
-    Args:
-        robot: The multirotor.
-        thrust_per_rotor: Four thrust values [N], which become both motor state and command.
-
-    Returns:
-        The command tensor to pass to ``set_thrust_target``, shape (1, 4).
-    """
-    robot.write_root_pose_to_sim_index(root_pose=robot.data.default_root_pose.torch.clone())
-    robot.write_root_velocity_to_sim_index(root_velocity=robot.data.default_root_vel.torch.clone())
-    robot.reset()
-    command = torch.tensor([list(thrust_per_rotor)], dtype=torch.float32, device=robot.device)
-    for actuator in robot.actuators.values():
-        actuator.curr_thrust[:] = command[:, actuator.thruster_indices]
-    robot.update(DT)
-    return command
-
-
-def step(sim, robot, command: torch.Tensor, steps: int) -> list[torch.Tensor]:
-    """Advance ``steps`` physics steps under a fixed command and return the applied thrust of each step."""
-    applied = []
-    for _ in range(steps):
-        robot.set_thrust_target(command)
-        robot.write_data_to_sim()
-        sim.step()
-        robot.update(DT)
-        applied.append(robot.data.applied_thrust[0].detach().cpu().clone())
-    return applied
-
-
-def vehicle_inertial_properties(robot) -> tuple[float, torch.Tensor, torch.Tensor]:
-    """Whole-vehicle mass, centre of mass and inertia about it, by the parallel-axis theorem.
-
-    Uses the per-body mass, inertia and centre of mass the simulation reports with the drone at
-    its default pose (identity orientation, so body and world axes coincide).
-
-    Returns:
-        Total mass [kg], centre of mass in the world frame [m], and the 3x3 inertia about the
-        centre of mass [kg m^2].
-    """
-    mass = robot.data.body_mass.torch[0].detach().cpu().double().reshape(-1)
-    inertia = robot.data.body_inertia.torch[0].detach().cpu().double().reshape(-1, 3, 3)
-    com = robot.data.body_com_pos_w.torch[0].detach().cpu().double().reshape(-1, 3)
-    total = float(mass.sum())
-    vehicle_com = (mass[:, None] * com).sum(dim=0) / total
-    total_inertia = torch.zeros(3, 3, dtype=torch.double)
-    for m, body_inertia, c in zip(mass, inertia, com):
-        r = c - vehicle_com
-        total_inertia += body_inertia + m * (torch.dot(r, r) * torch.eye(3, dtype=torch.double) - torch.outer(r, r))
-    return total, vehicle_com, total_inertia
-
-
-def set_world_gravity(gravity: tuple[float, float, float]) -> None:
-    """Set the gravity of every world of the live Newton model [m/s^2]."""
-    backend_manager = SimulationContext.instance().backend_manager
-    model = backend_manager.backend.model
-    view = wp.to_torch(model.gravity[: model.world_count])
-    view.copy_(torch.tensor(gravity, device=view.device))
-    backend_manager.add_model_change(ModelFlags.MODEL_PROPERTIES)
 
 
 def test_inertial_properties(drone):
@@ -243,60 +141,6 @@ def test_constant_torque_about_one_axis(drone, axis_name):
     assert expected > 0.0
     assert ang[axis].item() == pytest.approx(expected, rel=1e-3)
     assert max(abs(o) for o in others) < 1e-3 * abs(expected)
-
-
-def test_hover_holds_altitude(drone):
-    """With gravity on, total thrust m g holds altitude. Drift over 5 s is reported.
-
-    Each rotor at m g / 4 for 500 steps. Thrust and weight cancel only to float32 precision
-    (about 1e-7 relative), which over 5 s allows a drift of order 1e-5 m. The limits are 1 mm of
-    drift in any direction and 1 mm/s of vertical speed: loose enough for round-off, far
-    tighter than any real force or mass error (a 0.1 % thrust error would drift 12 cm).
-    """
-    sim, robot = drone
-    steps = 500
-    mass, _, _ = vehicle_inertial_properties(robot)
-    hover_thrust = mass * GRAVITY / 4.0
-    command = put_at_rest(robot, (hover_thrust,) * 4)
-    start = robot.data.root_pos_w.torch[0].detach().cpu().clone()
-
-    set_world_gravity((0.0, 0.0, -GRAVITY))
-    try:
-        step(sim, robot, command, steps)
-        drift = robot.data.root_pos_w.torch[0].detach().cpu() - start
-        vel = robot.data.root_lin_vel_w.torch[0].detach().cpu()
-    finally:
-        set_world_gravity((0.0, 0.0, 0.0))
-    print(
-        f"[PHASE2] hover: thrust per rotor {hover_thrust:.6f} N, drift after {steps * DT:.1f} s"
-        f" {drift.tolist()} m, velocity {vel.tolist()} m/s"
-    )
-
-    assert drift.abs().max().item() < 1e-3
-    assert abs(vel[2].item()) < 1e-3
-
-
-def test_gravity_alone_gives_free_fall(drone):
-    """Control for the hover test: with minimum thrust the drone must fall at nearly g.
-
-    Guards against the hover test passing because gravity was never switched on. Rotors sit at
-    their 0.1 N minimum, so the expected acceleration is -g + 0.4 / m. Tolerance 1e-3 relative.
-    """
-    sim, robot = drone
-    steps = 50
-    mass, _, _ = vehicle_inertial_properties(robot)
-    command = put_at_rest(robot, (0.1,) * 4)
-
-    set_world_gravity((0.0, 0.0, -GRAVITY))
-    try:
-        step(sim, robot, command, steps)
-        vel = robot.data.root_lin_vel_w.torch[0].detach().cpu()
-    finally:
-        set_world_gravity((0.0, 0.0, 0.0))
-    expected = (-GRAVITY + 0.4 / mass) * steps * DT
-    print(f"[PHASE2] free fall: vz {vel[2].item():.6f} m/s (expected {expected:.6f})")
-
-    assert vel[2].item() == pytest.approx(expected, rel=1e-3)
 
 
 @pytest.mark.parametrize("start_thrust, target_thrust, tau", [(1.0, 4.0, TAU_INC), (4.0, 1.0, TAU_DEC)])
