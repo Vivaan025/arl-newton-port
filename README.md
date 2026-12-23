@@ -3,8 +3,9 @@
 Port of Isaac Lab's ARL Robot 1 multirotor from the Isaac Sim PhysX backend to Newton.
 Targets Isaac Lab `v3.1.0` (commit `ea68a5be7`). The Isaac Lab checkout is not modified.
 
-Status: Phase 1 (the ported asset class) is written and not yet run. See
-`docs/phase0_report.md` for the design, the scope and the open risks.
+Status: Phase 1 (the ported asset class) has run on the server and met its exit check, see
+`docs/phase1_report.md`. Phase 2 (hand-calculation tests) is written and not yet run.
+`docs/phase0_report.md` has the design, the scope and the open risks.
 
 ## Layout
 
@@ -56,9 +57,24 @@ and, with `--out`, writes it to a file.
 
 4. The copied upstream methods still match the checkout:
 
-       uv run --extra isaacsim python -m pytest ../arl-newton-port/tests/test_upstream_copy.py -q
+       uv run --extra isaacsim --with pytest python -m pytest \
+           ../arl-newton-port/tests/test_upstream_copy.py -q
 
 Create the output folder first: `mkdir -p ../arl-newton-port/results`.
+
+`--with pytest` adds pytest for that one command; the Isaac Lab environment does not include it.
+
+Results of the first three are in `results/` and discussed in `docs/phase1_report.md`.
+
+## Phase 2 tests
+
+Hand-calculation checks of the ported drone (force, torque about each axis, hover, free fall,
+motor step response). Tolerances and their reasons are in each test's docstring.
+
+    uv run --extra isaacsim --with pytest python -m pytest \
+        ../arl-newton-port/tests -q -s 2>&1 | tee ../arl-newton-port/results/phase2_tests.log
+
+`-s` shows the measured numbers, printed with a `[PHASE2]` prefix.
 
 ## Regenerating the asset class
 
