@@ -30,6 +30,9 @@ Differences from the PhysX original, all in the plumbing:
 3. The data container is promoted in place rather than replaced, because Newton has already
    registered a solver callback on it by the time the thruster setup runs.
 
+4. ``init_state.joint_pos`` and ``joint_vel`` are ignored, as upstream ignores them. Newton's
+   own handling raises on the default ``{".*": 0.0}`` when there are no movable joints.
+
 Upstream behaviours that are kept on purpose, because parity matters more than tidiness:
 
 * Thruster actuators are created while ``default_thruster_rps`` is still zero, so the motor
@@ -45,6 +48,7 @@ import logging
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+import numpy as np
 import torch
 import warp as wp
 from isaaclab_newton.assets.articulation.articulation import Articulation
@@ -168,6 +172,20 @@ class NewtonMultirotor(Articulation):
         The base implementation reads ``joint_names_expr`` from every actuator config, which
         thruster configs do not have.
         """
+
+    def _process_cfg(self):
+        """Set the default root state only, as upstream does.
+
+        The base implementation also resolves ``init_state.joint_pos`` and ``joint_vel`` against
+        the joint names. Their default is ``{".*": 0.0}``, which raises on an articulation with
+        no movable joints, and the drone has none (its propellers are fixed to the base).
+        """
+        default_root_pose = tuple(self.cfg.init_state.pos) + tuple(self.cfg.init_state.rot)
+        default_root_vel = tuple(self.cfg.init_state.lin_vel) + tuple(self.cfg.init_state.ang_vel)
+        default_root_pose = np.tile(np.array(default_root_pose, dtype=np.float32), (self.num_instances, 1))
+        default_root_vel = np.tile(np.array(default_root_vel, dtype=np.float32), (self.num_instances, 1))
+        self.data.default_root_pose = wp.array(default_root_pose, dtype=wp.transformf, device=self.device)
+        self.data.default_root_vel = wp.array(default_root_vel, dtype=wp.spatial_vectorf, device=self.device)
 
     def _process_actuators_cfg(self):
         """Set up thrusters in place of joint actuators.

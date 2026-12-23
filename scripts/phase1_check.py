@@ -85,7 +85,13 @@ def inspect(sim: SimulationContext, scene_cfg) -> dict:
 
     from isaaclab_assets.robots.arl_robot_1 import ARL_ROBOT_1_CFG
 
-    cfg = ArticulationCfg(prim_path=ROBOT_PRIM_PATH, spawn=ARL_ROBOT_1_CFG.spawn, actuators={})
+    # No joint defaults: the default {".*": 0.0} raises when the articulation has no movable joints.
+    cfg = ArticulationCfg(
+        prim_path=ROBOT_PRIM_PATH,
+        spawn=ARL_ROBOT_1_CFG.spawn,
+        init_state=ArticulationCfg.InitialStateCfg(joint_pos={}, joint_vel={}),
+        actuators={},
+    )
     robot = Articulation(cfg=cfg)
     _scene = instantiate(scene_cfg)
     sim.reset()
