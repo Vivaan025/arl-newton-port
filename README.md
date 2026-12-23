@@ -3,9 +3,10 @@
 Port of Isaac Lab's ARL Robot 1 multirotor from the Isaac Sim PhysX backend to Newton.
 Targets Isaac Lab `v3.1.0` (commit `ea68a5be7`). The Isaac Lab checkout is not modified.
 
-Status: Phases 0 to 2 are done (see `docs/`). The ported drone spawns on Newton, matches the
-PhysX original's mass and inertia, and passes 19 hand-calculation checks. Phase 3 (the task on
-Newton) is written and not yet run.
+Status: Phases 0 to 4 are done (see `docs/`). The ported drone matches the PhysX original's mass
+and inertia, passes 19 hand-calculation checks, trains under its own task name, and follows the
+PhysX original to within 2.4 cm over a 110 m tumbling flight when given identical commands.
+Phase 5 (training comparison, three seeds) is next.
 
 ## Layout
 
@@ -149,6 +150,31 @@ conditions are described at the top of `scripts/parity_rollout.py`.
 The report gives, per scenario, the maximum and RMS difference in position, orientation,
 linear velocity and angular velocity over 0-0.5 s, 0-1 s and 0-5 s, and the difference after
 the first step alone.
+
+That first comparison used one Newton substep and found a position lead over PhysX. Four
+substeps remove it, and the task uses four (`docs/phase4_report.md`):
+
+    uv run --extra isaacsim python $S/parity_rollout.py --backend newton --newton_substeps 4 \
+        --out $R/parity_newton_sub4.npz 2>&1 | tee $R/parity_newton_sub4.log
+    uv run --extra isaacsim python $S/parity_compare.py $R/parity_newton_sub4.npz \
+        $R/parity_physx.npz --out $R/parity_report_sub4.md
+
+## Phase 5: training comparison
+
+Three seeds, 4096 environments, 500 iterations, the settings of the PhysX runs
+`baseline_seed1..3`. Check `nvidia-smi` first. One seed at a time, in the background:
+
+    cd ~/Documents/Coding/vivaan/drone-ws/IsaacLab
+    R=../arl-newton-port/results
+    TASK=IsaacContrib-TrackPositionNoObstacles-ARL-Robot-1-Newton
+    nohup bash -c 'for s in 1 2 3; do
+        uv run --extra isaacsim --with-editable ../arl-newton-port \
+            isaaclab train --rl_library rsl_rl --task '$TASK' --num_envs 4096 \
+            --max_iterations 500 --seed $s --run_name newton_seed$s \
+            > '$R'/phase5_newton_seed$s.log 2>&1
+    done' > /dev/null 2>&1 &
+
+Progress: `grep -c "Learning iteration" $R/phase5_newton_seed*.log`.
 
 ## Regenerating the asset class
 
