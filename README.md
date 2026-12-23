@@ -130,6 +130,26 @@ config; the three differences are listed at the top of
 Logs go to `IsaacLab/logs/rsl_rl/arl_robot_1_track_position_state_based/`, the same folder as
 the PhysX baseline runs, because the agent config is shared. The run name tells them apart.
 
+## Phase 4: parity with the PhysX original
+
+One drone, identical open-loop thrust commands on each backend, no policy. Scenarios and
+conditions are described at the top of `scripts/parity_rollout.py`.
+
+    cd ~/Documents/Coding/vivaan/drone-ws/IsaacLab
+    R=../arl-newton-port/results
+    S=../arl-newton-port/scripts
+
+    uv run --extra isaacsim python $S/parity_rollout.py --backend newton \
+        --out $R/parity_newton.npz 2>&1 | tee $R/parity_newton.log
+    uv run --extra isaacsim python $S/parity_rollout.py --backend physx \
+        --out $R/parity_physx.npz 2>&1 | tee $R/parity_physx.log
+    uv run --extra isaacsim python $S/parity_compare.py $R/parity_newton.npz $R/parity_physx.npz \
+        --out $R/parity_report.md
+
+The report gives, per scenario, the maximum and RMS difference in position, orientation,
+linear velocity and angular velocity over 0-0.5 s, 0-1 s and 0-5 s, and the difference after
+the first step alone.
+
 ## Regenerating the asset class
 
 `src/arl_newton_port/assets/newton_multirotor.py` is generated. Edit
