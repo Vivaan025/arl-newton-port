@@ -6,7 +6,8 @@ Targets Isaac Lab `v3.1.0` (commit `ea68a5be7`). The Isaac Lab checkout is not m
 Status: Phases 0 to 4 are done (see `docs/`). The ported drone matches the PhysX original's mass
 and inertia, passes 19 hand-calculation checks, trains under its own task name, and follows the
 PhysX original to within 2.4 cm over a 110 m tumbling flight when given identical commands.
-Phase 5 (training comparison, three seeds) is next.
+Phase 5 training is done and matches on reward; a gap in final position error is being
+checked (`docs/phase5_report.md`).
 
 ## Layout
 
@@ -175,6 +176,20 @@ Three seeds, 4096 environments, 500 iterations, the settings of the PhysX runs
     done' > /dev/null 2>&1 &
 
 Progress: `grep -c "Learning iteration" $R/phase5_newton_seed*.log`.
+
+Results are in `docs/phase5_report.md`. Cross-check of one policy on both tasks:
+
+    L=logs/rsl_rl/arl_robot_1_track_position_state_based
+    E="uv run --extra isaacsim --with-editable ../arl-newton-port python ../arl-newton-port/scripts/eval_policy.py"
+    PX=IsaacContrib-TrackPositionNoObstacles-ARL-Robot-1
+    NW=IsaacContrib-TrackPositionNoObstacles-ARL-Robot-1-Newton
+    CP=$(ls -d $L/*_baseline_seed1)/model_499.pt
+    CN=$(ls -d $L/*_newton_seed1)/model_499.pt
+
+    $E --task $PX --checkpoint $CP --out $R/eval_physxpolicy_on_physx.json   2>&1 | tee $R/eval_pp.log
+    $E --task $NW --checkpoint $CP --out $R/eval_physxpolicy_on_newton.json  2>&1 | tee $R/eval_pn.log
+    $E --task $PX --checkpoint $CN --out $R/eval_newtonpolicy_on_physx.json  2>&1 | tee $R/eval_np.log
+    $E --task $NW --checkpoint $CN --out $R/eval_newtonpolicy_on_newton.json 2>&1 | tee $R/eval_nn.log
 
 ## Regenerating the asset class
 
