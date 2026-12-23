@@ -27,7 +27,7 @@ COPIED = [
 
 HERE = pathlib.Path(__file__).resolve().parent
 TEMPLATE = HERE / "newton_multirotor.template.py"
-OUTPUT = HERE.parent / "arl_newton_port" / "assets" / "newton_multirotor.py"
+OUTPUT = HERE.parent / "src" / "arl_newton_port" / "assets" / "newton_multirotor.py"
 MARKER = "    # <<COPIED_METHODS>>\n"
 
 

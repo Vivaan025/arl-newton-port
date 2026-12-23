@@ -30,7 +30,7 @@ import sys
 from types import SimpleNamespace
 
 # make the port package importable without installing it
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
 from isaaclab.app import add_launcher_args, launch_simulation
 

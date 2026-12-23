@@ -23,7 +23,7 @@ COPIED = [
     "_log_multirotor_info",
 ]
 
-PORT_FILE = pathlib.Path(__file__).resolve().parents[1] / "arl_newton_port" / "assets" / "newton_multirotor.py"
+PORT_FILE = pathlib.Path(__file__).resolve().parents[1] / "src" / "arl_newton_port" / "assets" / "newton_multirotor.py"
 
 
 def _upstream_file() -> pathlib.Path:

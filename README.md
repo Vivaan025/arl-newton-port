@@ -8,7 +8,7 @@ Status: Phase 1 (the ported asset class) is written and not yet run. See
 
 ## Layout
 
-    arl_newton_port/assets/   NewtonMultirotor, its data class, the ARL Robot 1 Newton config
+    src/arl_newton_port/assets/   NewtonMultirotor, its data class, the ARL Robot 1 Newton config
     scripts/                  checks that are run on the GPU server
     tests/                    automated tests
     tools/                    generator that copies upstream methods verbatim
@@ -26,7 +26,9 @@ Every shell:
     source ~/Documents/Coding/vivaan/drone-ws/env.sh
     cd ~/Documents/Coding/vivaan/drone-ws/IsaacLab
 
-Nothing is installed. The scripts add the repository to `sys.path` themselves.
+Nothing is installed yet. The scripts add `src/` to `sys.path` themselves. The layout follows
+Isaac Lab's external-project template (`src/<package>/{assets,tasks}`); the `pyproject.toml`
+with the `isaaclab.tasks` entry point is added in Phase 3, when there is a task to register.
 
 `uv run` syncs the environment to the extras named on the command. To keep Isaac Sim
 installed between runs, pass `--extra isaacsim` on every command, including the Newton ones.
@@ -60,7 +62,7 @@ Create the output folder first: `mkdir -p ../arl-newton-port/results`.
 
 ## Regenerating the asset class
 
-`arl_newton_port/assets/newton_multirotor.py` is generated. Edit
+`src/arl_newton_port/assets/newton_multirotor.py` is generated. Edit
 `tools/newton_multirotor.template.py`, then:
 
     python tools/build_newton_multirotor.py \
@@ -68,5 +70,5 @@ Create the output folder first: `mkdir -p ../arl-newton-port/results`.
 
 ## Known differences from the PhysX original
 
-Listed at the top of `arl_newton_port/assets/newton_multirotor.py`. This list is extended as
+Listed at the top of `src/arl_newton_port/assets/newton_multirotor.py`. This list is extended as
 each phase finds more.
