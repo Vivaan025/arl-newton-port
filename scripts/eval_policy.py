@@ -111,16 +111,17 @@ def main():
             "position_error_m": {str(k): summary(v[keep]) for k, v in errors.items()},
             "reward_sum_49_steps": summary(total_reward[keep]),
         }
+        # Write inside the launch context: closing Isaac Sim (Kit) ends the process, so nothing
+        # after this block runs on the PhysX backend.
+        text = json.dumps(result, indent=2)
+        print("=== RESULT BEGIN ===")
+        print(text)
+        print("=== RESULT END ===")
+        out = pathlib.Path(args_cli.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text)
+        print(f"[EVAL] wrote {out}", flush=True)
         env.close()
-
-    text = json.dumps(result, indent=2)
-    print("=== RESULT BEGIN ===")
-    print(text)
-    print("=== RESULT END ===")
-    out = pathlib.Path(args_cli.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(text)
-    print(f"[EVAL] wrote {out}")
 
 
 if __name__ == "__main__":
