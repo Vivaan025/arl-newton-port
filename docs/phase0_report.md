@@ -96,11 +96,11 @@ command term has `debug_vis=True`. Open whether either fails or is ignored under
   `ThrustAction` and `ARL_ROBOT_1_CFG` are imported unchanged. The config is reused with
   `replace(ARL_ROBOT_1_CFG, class_type=NewtonMultirotor)`.
 - The backend-neutral methods of the original `Multirotor` (thrust targets, buffer creation,
-  thruster config processing, `_apply_actuator_model`, `_combine_thrusts`, validation) are
-  reused by assigning the original functions onto the new class, so there is one copy of
-  that logic. This needs `multirotor.py` to import without Isaac Sim; its imports suggest it
-  does, but that is open. Fallback: copy those methods verbatim and add a test that diffs
-  them against the original source.
+  thruster config processing, `_apply_actuator_model`, `_combine_thrusts`) are copied
+  verbatim by `tools/build_newton_multirotor.py`, and `tests/test_upstream_copy.py` diffs
+  them against the checkout. Importing the original instead is not possible: its data
+  class pulls in `PhysxManager`, which imports `carb` and `omni.*` at module level, so the
+  module only loads with Kit running. (Settled after this report was first written.)
 - Rewritten, because they are backend plumbing: `_initialize_impl` (item 3), `reset`,
   `write_data_to_sim`, and the wrench application.
 - Thrust application: `allocation_matrix @ thrusts`, then
@@ -157,7 +157,39 @@ one spawn check, one test run, one 5-iteration smoke train, one parity pair (Phy
 Newton), and three Newton training seeds of 500 iterations to match the existing baseline.
 The uncertain part is R1; everything else is plumbing with a known shape.
 
-## 7. What I need from you to continue
+## 7. Scope: every drone in Isaac Lab (owner decision, 2026-12-23)
+
+The obstacles task is no longer a stretch goal. The target is every drone asset and drone
+task in Isaac Lab `v3.1.0`. A search of `isaaclab_assets`, `isaaclab_tasks` and
+`isaaclab_tasks_experimental` finds:
+
+| Item | Kind | Status on Newton | Plan |
+|---|---|---|---|
+| ARL Robot 1 (`arl_robot_1.py`) | Multirotor asset | PhysX only | Phases 1-2 |
+| `IsaacContrib-TrackPositionNoObstacles-ARL-Robot-1` | Task | PhysX only | Phases 3-5 |
+| `IsaacContrib-Navigation-3DObstacles-ARL-Robot-1` | Task | PhysX only | Phase 6, now required |
+| Crazyflie (`quadcopter.py`) | Asset config | Not yet read | Phase 7: read it, port if needed |
+
+No other drone asset or registered drone task exists at this tag. The Crazyflie has an
+asset config but I found no registered task that uses it; it is not a `Multirotor`, so it
+may need little or nothing. That is unread and therefore open.
+
+What the navigation task adds, from its imports only (the config is not yet read in full):
+
+- `MultiMeshRayCasterCameraCfg` for depth. This is a ray-caster camera, not a rendered one,
+  so it may not need a Newton renderer at all. Open.
+- `ContactSensorCfg` for crash detection. Contacts between drone and obstacles start to
+  matter, which is where PhysX and Newton differ most.
+- A `RigidObjectCollection` of obstacles, reset per episode, with a density curriculum.
+- `LeeVelControllerCfg`: the policy outputs velocity commands and a geometric controller
+  turns them into thrust. The controller code is in `isaaclab_contrib/controllers`; its
+  backend dependencies are unread.
+
+Order stays: the no-obstacle port is verified first, because the navigation task sits on
+the same drone class. I will read the navigation config in full during Phase 1 so that
+anything it requires of the drone class is known before that class is final.
+
+## 8. What I need from you to continue
 
 1. Go-ahead to write Phase 1 code locally.
 2. Your call on whether I may run read-only inspection commands over SSH inside
