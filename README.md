@@ -3,13 +3,14 @@
 Port of Isaac Lab's ARL Robot 1 multirotor from the Isaac Sim PhysX backend to Newton.
 Targets Isaac Lab `v3.1.0` (commit `ea68a5be7`). The Isaac Lab checkout is not modified.
 
-Status: Phase 1 (the ported asset class) has run on the server and met its exit check, see
-`docs/phase1_report.md`. Phase 2 (hand-calculation tests) is written and not yet run.
-`docs/phase0_report.md` has the design, the scope and the open risks.
+Status: Phases 0 to 2 are done (see `docs/`). The ported drone spawns on Newton, matches the
+PhysX original's mass and inertia, and passes 19 hand-calculation checks. Phase 3 (the task on
+Newton) is written and not yet run.
 
 ## Layout
 
     src/arl_newton_port/assets/   NewtonMultirotor, its data class, the ARL Robot 1 Newton config
+    src/arl_newton_port/tasks/    Newton task configs and their registration
     scripts/                  checks that are run on the GPU server
     tests/                    automated tests
     tools/                    generator that copies upstream methods verbatim
@@ -27,9 +28,11 @@ Every shell:
     source ~/Documents/Coding/vivaan/drone-ws/env.sh
     cd ~/Documents/Coding/vivaan/drone-ws/IsaacLab
 
-Nothing is installed yet. The scripts add `src/` to `sys.path` themselves. The layout follows
-Isaac Lab's external-project template (`src/<package>/{assets,tasks}`); the `pyproject.toml`
-with the `isaaclab.tasks` entry point is added in Phase 3, when there is a task to register.
+The scripts and tests add `src/` to `sys.path` themselves and need no install. Training needs
+Isaac Lab's CLI to find the task, which it does through the `isaaclab.tasks` entry point in
+`pyproject.toml`; `--with-editable ../arl-newton-port` on the `uv run` command provides that
+for one command without changing the Isaac Lab environment. The layout follows Isaac Lab's
+external-project template (`src/<package>/{assets,tasks}`).
 
 `uv run` syncs the environment to the extras named on the command. To keep Isaac Sim
 installed between runs, pass `--extra isaacsim` on every command, including the Newton ones.
@@ -87,6 +90,45 @@ one with), so each runs in its own pytest process:
 | `test_upstream_copy.py` | the ten copied methods match the Isaac Lab checkout |
 | `test_newton_multirotor_dynamics.py` | mass and inertia, constant force, torque about each axis, motor step response |
 | `test_newton_multirotor_gravity.py` | free fall, hover drift over 5 s |
+
+## Phase 3: the task on Newton
+
+Task name: `IsaacContrib-TrackPositionNoObstacles-ARL-Robot-1-Newton`. It inherits the original
+config; the three differences are listed at the top of
+`src/arl_newton_port/tasks/track_position/no_obstacle_newton_env_cfg.py`.
+
+    cd ~/Documents/Coding/vivaan/drone-ws/IsaacLab
+    R=../arl-newton-port/results
+    RUN="uv run --extra isaacsim --with-editable ../arl-newton-port"
+    TASK=IsaacContrib-TrackPositionNoObstacles-ARL-Robot-1-Newton
+
+1. Registration, without starting a simulation:
+
+       $RUN --with pytest python -m pytest -q ../arl-newton-port/tests/test_task_registration.py \
+           2>&1 | tee $R/phase3_registration.log
+
+2. The CLI sees the task:
+
+       $RUN isaaclab list_envs --keyword ARL 2>&1 | tee $R/phase3_list_envs.log
+
+3. Smoke training, 64 environments, 5 iterations:
+
+       $RUN isaaclab train --rl_library rsl_rl --task $TASK --num_envs 64 --max_iterations 5 \
+           --run_name newton_smoke 2>&1 | tee $R/phase3_smoke_train.log
+
+4. The same with the browser viewer. Leave it running, open the tunnel from the laptop, then
+   stop it with Ctrl+C:
+
+       uv run --extra isaacsim --extra viser --with-editable ../arl-newton-port \
+           isaaclab train --rl_library rsl_rl --task $TASK --num_envs 64 --max_iterations 2000 \
+           --run_name newton_viser --viz viser
+
+   On the laptop: `ssh -L 8080:localhost:8080 vrishabh.synology.me`, then open
+   http://localhost:8080. Viser prints the address it serves on at start-up; 8080 is its
+   default, so use the printed port if it differs.
+
+Logs go to `IsaacLab/logs/rsl_rl/arl_robot_1_track_position_state_based/`, the same folder as
+the PhysX baseline runs, because the agent config is shared. The run name tells them apart.
 
 ## Regenerating the asset class
 

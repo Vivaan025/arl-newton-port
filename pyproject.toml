@@ -1,0 +1,21 @@
+# Follows the conventions of Isaac Lab's external-project template (src layout, an
+# "isaaclab.tasks" entry point). Isaac Lab itself is not listed as a dependency: this package is
+# added to the Isaac Lab environment, which already provides it.
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "arl-newton-port"
+version = "0.1.0"
+description = "Newton port of Isaac Lab's ARL Robot 1 multirotor and its tasks."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.entry-points."isaaclab.tasks"]
+arl_newton_port = "arl_newton_port.tasks"
+
+[tool.setuptools.packages.find]
+where = ["src"]
