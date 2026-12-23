@@ -46,6 +46,12 @@ parser = argparse.ArgumentParser(description="Open-loop parity rollouts for the 
 parser.add_argument("--backend", choices=["newton", "physx"], required=True)
 parser.add_argument("--out", type=str, required=True, help="Output .npz path.")
 parser.add_argument("--sim_device", type=str, default="cuda:0", help="Simulation device, e.g. cuda:0 or cpu.")
+parser.add_argument(
+    "--newton_substeps",
+    type=int,
+    default=1,
+    help="Newton solver substeps per 0.01 s step. PhysX runs this drone with 4 TGS position iterations.",
+)
 add_launcher_args(parser)
 args_cli = parser.parse_args()
 
@@ -91,7 +97,7 @@ def physics_cfg():
         from isaaclab_newton.physics import MJWarpSolverCfg, NewtonCfg
 
         # the solver setup of the Newton task
-        return NewtonCfg(solver_cfg=MJWarpSolverCfg(), num_substeps=1)
+        return NewtonCfg(solver_cfg=MJWarpSolverCfg(), num_substeps=args_cli.newton_substeps)
     from isaaclab_isaacsim.physics import PhysxCfg
 
     return PhysxCfg()
@@ -208,6 +214,7 @@ def main():
             "meta_asset_class": np.array(f"{type(robot).__module__}.{type(robot).__name__}"),
             "meta_device": np.array(str(sim.device)),
             "meta_dt": np.array(DT),
+            "meta_newton_substeps": np.array(args_cli.newton_substeps if args_cli.backend == "newton" else 0),
             "meta_mass": np.array(mass),
             "meta_hover_thrust": np.array(hover),
             "meta_body_names": np.array(list(robot.body_names)),
