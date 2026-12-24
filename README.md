@@ -3,11 +3,11 @@
 Port of Isaac Lab's ARL Robot 1 multirotor from the Isaac Sim PhysX backend to Newton.
 Targets Isaac Lab `v3.1.0` (commit `ea68a5be7`). The Isaac Lab checkout is not modified.
 
-Status: Phases 0 to 4 are done (see `docs/`). The ported drone matches the PhysX original's mass
+Status: Phases 0 to 5 are done (see `docs/`). The ported drone matches the PhysX original's mass
 and inertia, passes 19 hand-calculation checks, trains under its own task name, and follows the
 PhysX original to within 2.4 cm over a 110 m tumbling flight when given identical commands.
-Phase 5 training is done and matches on reward; a gap in final position error is being
-checked (`docs/phase5_report.md`).
+Phase 5 is done: training matches on reward, and a trained policy scores the same on both
+backends (`docs/phase5_report.md`). The navigation task and the Crazyflie are not ported yet.
 
 ## Layout
 

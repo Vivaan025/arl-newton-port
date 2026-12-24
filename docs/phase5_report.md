@@ -1,7 +1,8 @@
 # Phase 5 report: training comparison
 
-Status: training runs done and compared. One difference is unexplained and a cross-check for it
-is written but not yet run, so this phase is not closed.
+Status: done. Training matches on reward, episode length and crashes. Newton-trained policies end
+less precise in position; a cross-check shows this is a property of the trained policies and not
+of the Newton environment. Why training lands there is not explained.
 
 ## Runs
 
@@ -37,19 +38,36 @@ Same settings on both backends: rsl_rl PPO, 4096 environments, 500 iterations, s
   iteration 50, full-length episodes, reward within 0.4 % at the end.
 - Newton with four substeps trained about 25 % faster than PhysX on this machine. The PhysX
   speed varied between about 203,000 and 244,000 steps/s within a run.
-- **Unexplained:** from iteration 200 on, the logged position error is higher on Newton in all
-  three seeds, ending at 5.6 to 7.4 cm against 2.6 to 3.7 cm. The reward gap (about 0.5 of 190)
-  is in the same direction. Three seeds per backend with no overlap is not chance, but this
-  comparison cannot say whether the Newton environment is harder to hold position in or the
-  Newton runs are simply at an earlier point of the same slow late improvement.
+- From iteration 200 on, the logged position error is higher on Newton in all three seeds,
+  ending at 5.6 to 7.4 cm against 2.6 to 3.7 cm. The reward gap (about 0.5 of 190) is in the
+  same direction. The cross-check below addresses it.
 
-## Cross-check, not yet run
+## Cross-check: one policy on both tasks
 
-`scripts/eval_policy.py` flies one checkpoint on either task with the same seed and reports the
-distance to the target. Running the PhysX-trained and Newton-trained seed-1 policies on both
-tasks gives four numbers. If each policy scores the same on both tasks, the environments agree
-and the gap is a training effect; if both score worse on Newton, the environments differ and the
-cause has to be found in the port.
+`scripts/eval_policy.py`, 4096 environments, seed 100 on both tasks (same start states and
+targets), deterministic actions, 49 policy steps, seed-1 checkpoints at iteration 499. No
+environment ended early in any run. Results: `results/eval_*.json`.
+
+| Policy trained on | Flown on | Mean error at 1 s | at 2 s | at 4.9 s | 95th pct. at 4.9 s | Reward sum |
+|---|---|---|---|---|---|---|
+| PhysX | PhysX | 0.22782 m | 0.0455 m | 0.02763 m | 0.05316 m | 187.089 |
+| PhysX | Newton | 0.22782 m | 0.0455 m | 0.02764 m | 0.05325 m | 187.089 |
+| Newton | PhysX | 0.23692 m | 0.0861 m | 0.05369 m | 0.06363 m | 186.465 |
+| Newton | Newton | 0.23692 m | 0.0861 m | 0.05369 m | 0.06361 m | 186.464 |
+
+- Each policy scores the same on both backends: mean error agrees to about 0.01 mm, the 95th
+  percentile to 0.1 mm, the worst single drone to 1.1 mm. The figures are close but not
+  bit-identical, as expected from two different engines.
+- This is closed-loop parity over 4096 different start states and targets with the stock
+  randomised motor parameters, which the Phase 4 open-loop test did not cover.
+- The gap seen in training belongs to the policies: the Newton-trained one holds 5.4 cm and the
+  PhysX-trained one 2.8 cm, on either backend.
+
+What is not explained is why all three Newton training runs produced the less precise policy.
+The environments agree for trained policies; they were not compared in the states an untrained
+or exploring policy visits (fast tumbling, falls to the crash height), where Phase 4 showed the
+largest open-loop differences. Three seeds per backend cannot separate that from a difference in
+training that happens to line up with backend. Only seed 1 of each backend was cross-checked.
 
 ## Not done
 
