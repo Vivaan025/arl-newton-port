@@ -40,6 +40,11 @@ parser.add_argument("--num_envs", type=int, default=2)
 parser.add_argument("--steps", type=int, default=30, help="Policy steps (0.1 s each) with zero actions.")
 parser.add_argument("--sim_device", type=str, default="cuda:0")
 parser.add_argument("--newton_substeps", type=int, default=4)
+parser.add_argument(
+    "--kinematic_obstacles",
+    action="store_true",
+    help="Spawn walls and obstacles as kinematic bodies instead of the stock PhysX-held dynamic ones.",
+)
 add_launcher_args(parser)
 args_cli = parser.parse_args()
 
@@ -52,6 +57,7 @@ RESULT = {
     "backend": args_cli.backend,
     "drop": sorted(DROP),
     "num_envs": args_cli.num_envs,
+    "kinematic_obstacles": args_cli.kinematic_obstacles,
     "stage_reached": "start",
     "ok": False,
 }
@@ -117,6 +123,14 @@ def build_cfg():
         cfg.events.reset_obstacles = None
         cfg.curriculum.obstacle_levels = None
 
+    if args_cli.kinematic_obstacles and "obstacles" not in DROP:
+        import isaaclab.sim as sim_utils
+
+        # The stock boxes are dynamic bodies held in place by PhysX-only settings (zero maximum
+        # velocity, gravity off, damping). A kinematic body stays where it is written.
+        for obj_cfg in cfg.scene.object_collection.rigid_objects.values():
+            obj_cfg.spawn.rigid_props = [sim_utils.UsdPhysicsRigidBodyCfg(kinematic_enabled=True)]
+
     if args_cli.backend == "newton":
         from isaaclab_newton.physics import MJWarpSolverCfg, NewtonCfg
 
@@ -170,6 +184,7 @@ def measure(env):
 
     action = torch.zeros(env.num_envs, env.action_manager.total_action_dim, device=env.device)
     resets = 0
+    collisions = 0
     max_contact = 0.0
     step_times = []
     with torch.inference_mode():
@@ -179,10 +194,13 @@ def measure(env):
             step_times.append(time.perf_counter() - t0)
             resets += int((terminated | truncated).sum())
             if contact is not None:
-                max_contact = max(max_contact, as_torch(contact.data.net_forces_w).norm(dim=-1).max().item())
+                collisions += int(env.termination_manager.get_term("collision").sum())
+                history = as_torch(contact.data.net_forces_w_history)
+                max_contact = max(max_contact, history.norm(dim=-1).max().item())
     RESULT["stage_reached"] = "stepped"
     RESULT["steps"] = args_cli.steps
     RESULT["resets_during_steps"] = resets
+    RESULT["collision_terminations"] = collisions if contact is not None else None
     RESULT["step_time_s_median"] = sorted(step_times)[len(step_times) // 2]
     RESULT["step_time_s_first"] = step_times[0]
 
@@ -210,7 +228,7 @@ def measure(env):
         probe("obstacles", obstacle_report)
 
     if contact is not None:
-        probe("contact_max_net_force_N", lambda: max_contact)
+        probe("contact_max_net_force_history_N", lambda: max_contact)
         probe("contact_net_forces_shape", lambda: list(as_torch(contact.data.net_forces_w).shape))
 
     if camera is not None:
