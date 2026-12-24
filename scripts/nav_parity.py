@@ -80,8 +80,25 @@ def main():
             )
 
         action = torch.tensor(action_values, device=env.device).repeat(env.num_envs, 1)
-        log = {k: [] for k in ("pos", "quat", "lin_vel_w", "ang_vel_b", "collision", "time_out", "contact_max", "reward")}
+        keys = ("pos", "quat", "lin_vel_w", "ang_vel_b", "collision", "time_out", "contact_max", "reward")
+        log = {k: [] for k in keys + ("contact_at_check", "pos_at_check")}
         depth = {}
+
+        # The environment resets a collided drone inside step(), which also clears its contact
+        # history, so what the collision check saw is gone by the time step() returns. Record
+        # it at the moment of the check: the largest contact force over the bodies for each of
+        # the 10 physics steps in the history (index 0 is the newest), and the drone position.
+        at_check = {}
+        compute_terminations = env.termination_manager.compute
+
+        def compute_and_record():
+            result = compute_terminations()
+            forces = as_torch(contact.data.net_normal_forces_w_history)
+            at_check["contact"] = forces.norm(dim=-1).max(dim=2).values.cpu().numpy().copy()
+            at_check["pos"] = (as_torch(robot.data.root_pos_w) - origins).cpu().numpy().copy()
+            return result
+
+        env.termination_manager.compute = compute_and_record
 
         with torch.inference_mode():
             env.reset()
@@ -99,6 +116,8 @@ def main():
                 log["reward"].append(reward.cpu().numpy().copy())
                 history = as_torch(contact.data.net_forces_w_history)
                 log["contact_max"].append(history.norm(dim=-1).flatten(1).max(dim=1).values.cpu().numpy().copy())
+                log["contact_at_check"].append(at_check["contact"])
+                log["pos_at_check"].append(at_check["pos"])
                 if k in depth_steps:
                     image = as_torch(camera.data.output["distance_to_image_plane"])[:n_depth, ..., 0]
                     depth[k] = image.float().cpu().numpy().copy()
@@ -130,6 +149,15 @@ def main():
         first = np.where(collided, data["collision"].argmax(axis=0) + 1, -1)
         print(f"[NAV] task {args_cli.task}, physics {type(env_cfg.sim.physics).__name__}, {env.num_envs} envs")
         print(f"[NAV] first collision step per env (-1 = none): {first.tolist()}")
+        for e in np.flatnonzero(collided):
+            k = int(first[e])
+            forces = data["contact_at_check"][k - 1, e]
+            previous = data["contact_at_check"][k - 2, e].max() if k > 1 else 0.0
+            print(
+                f"[NAV] env {e}: collision at step {k}, pos {data['pos_at_check'][k - 1, e].round(4).tolist()},"
+                f" force per physics step newest first {forces.round(2).tolist()} N,"
+                f" largest force at the previous check {previous:.3f} N"
+            )
         print(f"[NAV] wrote {out}", flush=True)
         env.close()
 
