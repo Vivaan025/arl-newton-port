@@ -4,4 +4,4 @@ Importing this package registers the tasks with Gymnasium. Isaac Lab's CLI impor
 the ``isaaclab.tasks`` entry point declared in ``pyproject.toml``.
 """
 
-from . import track_position  # noqa: F401
+from . import navigation, track_position  # noqa: F401

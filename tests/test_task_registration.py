@@ -22,3 +22,18 @@ def test_newton_task_is_registered():
     assert spec.kwargs["rsl_rl_cfg_entry_point"].startswith(UPSTREAM_AGENTS)
     assert spec.kwargs["rl_games_cfg_entry_point"].startswith(UPSTREAM_AGENTS)
     assert spec.kwargs["skrl_cfg_entry_point"].startswith(UPSTREAM_AGENTS)
+
+
+def test_navigation_tasks_are_registered():
+    from arl_newton_port.tasks.navigation import KINEMATIC_TASK_ID, NEWTON_TASK_ID
+
+    agents = "isaaclab_tasks.contrib.drone_arl.navigation.config.arl_robot_1.agents"
+    module = "arl_newton_port.tasks.navigation.floating_obstacles_newton_env_cfg"
+    for task_id, cfg in (
+        (NEWTON_TASK_ID, "FloatingObstacleNewtonEnvCfg"),
+        (KINEMATIC_TASK_ID, "FloatingObstacleKinematicEnvCfg"),
+    ):
+        spec = gym.spec(task_id)
+        assert spec.entry_point == "isaaclab.envs:ManagerBasedRLEnv"
+        assert spec.kwargs["env_cfg_entry_point"] == f"{module}:{cfg}"
+        assert spec.kwargs["rsl_rl_cfg_entry_point"].startswith(agents)
