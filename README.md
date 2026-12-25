@@ -7,7 +7,9 @@ Status: Phases 0 to 5 are done (see `docs/`). The ported drone matches the PhysX
 and inertia, passes 19 hand-calculation checks, trains under its own task name, and follows the
 PhysX original to within 2.4 cm over a 110 m tumbling flight when given identical commands.
 Phase 5 is done: training matches on reward, and a trained policy scores the same on both
-backends (`docs/phase5_report.md`). The navigation task and the Crazyflie are not ported yet.
+backends (`docs/phase5_report.md`). Phase 6 is in progress: the navigation task runs on Newton
+and matches PhysX in a scripted flight; its training comparison is not finished
+(`docs/phase6_report.md`). The Crazyflie is not ported yet.
 
 ## Layout
 
@@ -190,6 +192,51 @@ Results are in `docs/phase5_report.md`. Cross-check of one policy on both tasks:
     $E --task $NW --checkpoint $CP --out $R/eval_physxpolicy_on_newton.json  2>&1 | tee $R/eval_pn.log
     $E --task $PX --checkpoint $CN --out $R/eval_newtonpolicy_on_physx.json  2>&1 | tee $R/eval_np.log
     $E --task $NW --checkpoint $CN --out $R/eval_newtonpolicy_on_newton.json 2>&1 | tee $R/eval_nn.log
+
+## Phase 6: navigation task with obstacles
+
+Two tasks are added: `...-ARL-Robot-1-Newton` and, as a PhysX reference with the same fixed
+obstacles, `...-ARL-Robot-1-KinematicObstacles` (`docs/phase6_report.md` explains why).
+
+    cd ~/Documents/Coding/vivaan/drone-ws/IsaacLab
+    R=../arl-newton-port/results
+    RUN="uv run --extra isaacsim --with-editable ../arl-newton-port"
+    NW=IsaacContrib-Navigation-3DObstacles-ARL-Robot-1-Newton
+    PX=IsaacContrib-Navigation-3DObstacles-ARL-Robot-1
+    PK=IsaacContrib-Navigation-3DObstacles-ARL-Robot-1-KinematicObstacles
+
+Scripted-flight parity (16 drones flying straight ahead into the obstacles):
+
+    P="$RUN python ../arl-newton-port/scripts/nav_parity.py"
+    $P --task $NW --out $R/nav_newton.npz          2>&1 | tee $R/nav_newton.log
+    $P --task $PK --out $R/nav_physx_kinematic.npz 2>&1 | tee $R/nav_physx_kinematic.log
+    $RUN python ../arl-newton-port/scripts/nav_compare.py $R/nav_newton.npz \
+        $R/nav_physx_kinematic.npz --out $R/nav_parity_report.md
+
+Smoke training:
+
+    $RUN isaaclab train --rl_library rsl_rl --task $NW --num_envs 64 --max_iterations 5 \
+        --run_name nav_newton_smoke 2>&1 | tee $R/p6_smoke_train.log
+
+Training comparison, about 14.5 hours on the RTX 5090. Check `nvidia-smi` first:
+
+    nohup bash -c '
+    run() { uv run --extra isaacsim --with-editable ../arl-newton-port isaaclab train \
+        --rl_library rsl_rl --task $1 --num_envs 1024 --max_iterations 1500 --seed $2 \
+        --run_name $3 > ../arl-newton-port/results/p6_train_$3.log 2>&1; }
+    NW=IsaacContrib-Navigation-3DObstacles-ARL-Robot-1-Newton
+    PX=IsaacContrib-Navigation-3DObstacles-ARL-Robot-1
+    PK=IsaacContrib-Navigation-3DObstacles-ARL-Robot-1-KinematicObstacles
+    run $NW 1 nav_newton_seed1
+    run $PX 1 nav_physx_seed1
+    run $PK 1 nav_physxkin_seed1
+    for s in 2 3; do
+      run $NW $s nav_newton_seed$s
+      run $PX $s nav_physx_seed$s
+    done
+    ' > /dev/null 2>&1 &
+
+Progress: `grep -c "Learning iteration" $R/p6_train_nav_*.log`.
 
 ## Regenerating the asset class
 
