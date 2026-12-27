@@ -1,9 +1,10 @@
 # Phase 6 report: navigation task with obstacles
 
-Status: in progress. The task runs on Newton and matches PhysX in a scripted flight: same
-scene, drone state within 0.35 mm before the first collision, depth images within 6 mm away
-from object edges, first collision in the same policy step for 14 of 16 drones and one step
-apart for the other two. The training comparison is running; its section is empty.
+Status: done with one training seed per variant. The task runs on Newton and matches PhysX in
+a scripted flight: same scene, drone state within 0.35 mm before the first collision, depth
+images within 6 mm away from object edges, first collision in the same policy step for 14 of
+16 drones and one step apart for the other two. Trained with the same obstacles, Newton and
+PhysX end at the same reward and collision rate. Seeds 2 and 3 were not completed.
 
 ## Tasks
 
@@ -126,15 +127,38 @@ Timing, 1024 environments, 20 iterations, one run at a time on an otherwise idle
 
 ### Comparison
 
-Running since 2026-12-24 07:13 (server time): rsl_rl PPO, 1024 environments, 1500 iterations.
-Newton and stock PhysX with seeds 1, 2, 3; kinematic PhysX with seed 1. Logs:
-`results/p6_train_nav_*.log`.
+rsl_rl PPO, 1024 environments, 1500 iterations, seed 1, one run per variant. Logs:
+`results/p6_train_nav_*_seed1.log`. Figures are means over the last 50 iterations unless stated.
 
-Results: not available yet.
+| Quantity | Newton | PhysX, kinematic obstacles | PhysX, stock |
+|---|---|---|---|
+| Mean reward | 34.58 | 34.11 | 31.37 |
+| Mean reward, iterations 1000 to 1499 | 33.49 | 33.78 | 31.30 |
+| Episodes ending in a collision | 26.2 % | 25.5 % | 26.4 % |
+| Episodes reaching the time limit | 73.8 % | 74.5 % | 73.7 % |
+| Mean episode length (of 100) | 86.3 | 85.6 | 85.8 |
+| Obstacle curriculum level | 6.04 | 5.58 | 4.82 |
+| Obstacle curriculum level, iterations 1000 to 1499 | 5.84 | 5.55 | 4.98 |
+| Logged position error (m) | 1.164 | 1.176 | 1.192 |
+| Steps per second, median | 5,720 | 5,150 | 4,640 |
+| Training time (s) | 6,445 | 7,168 | 7,961 |
+
+- All three runs completed without errors and learned the task.
+- With the same kinematic obstacles, Newton and PhysX agree: reward within 1.4 % at the end and
+  within 1 % over the last 500 iterations, collision rate within 0.7 percentage points.
+- The stock PhysX run ends with about 9 % less reward and a lower curriculum level than both
+  kinematic runs. On this one seed the gap follows the obstacle change (difference 2 above),
+  not the engine. One seed per variant cannot separate either reading from run-to-run noise.
+- Newton was 24 % faster than stock PhysX and 11 % faster than kinematic PhysX.
+
+Seeds 2 and 3 were started on 2026-12-24 and stopped from outside within a minute of each other
+at about 00:06 on 2026-12-25 (server time), with no error in their logs; Newton seed 2 had
+reached iteration 338. They were not rerun. `results/p6_train_nav_*_seed{2,3}.log` are those
+partial logs.
 
 ## Not done
 
-- Training comparison (running).
+- Training seeds 2 and 3. The comparison rests on one seed per variant.
 - A trained policy flown on both engines (the Phase 5 cross-check, for this task).
 - The viewer: a Newton run with `--viz viser` was started on 2026-12-24; what it showed was not
   recorded.

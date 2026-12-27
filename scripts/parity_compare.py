@@ -57,6 +57,28 @@ def differences(a, b, scenario: str) -> dict[str, np.ndarray]:
     }
 
 
+def model_lines(a, b) -> list[str]:
+    """Comparison of the body and joint properties, for runs that recorded them (the Crazyflie)."""
+    if "meta_body_mass" not in a.files or "meta_body_mass" not in b.files:
+        return []
+    lines = ["## Model", ""]
+    for key, label in (("meta_body_names", "Body names"), ("meta_joint_names", "Joint names")):
+        names_a, names_b = [str(n) for n in a[key]], [str(n) for n in b[key]]
+        lines.append(f"- {label}: {'same, ' + str(names_a) if names_a == names_b else f'{names_a} against {names_b}'}")
+    if a["meta_body_mass"].shape != b["meta_body_mass"].shape:
+        return lines + ["- Body counts differ; properties not compared.", ""]
+    for key, label, unit in (
+        ("meta_body_mass", "body mass", "kg"),
+        ("meta_body_inertia", "body inertia entry", "kg m^2"),
+        ("meta_body_com_pos_b", "body centre-of-mass offset", "m"),
+        ("meta_body_link_pos_w", "body position at start", "m"),
+        ("meta_default_joint_vel", "default joint speed", "rad/s"),
+    ):
+        gap = float(np.abs(a[key].astype(np.float64) - b[key].astype(np.float64)).max())
+        lines.append(f"- Largest difference in {label}: {gap:.3e} {unit} (largest value {float(np.abs(a[key]).max()):.3e})")
+    return lines + [""]
+
+
 def main():
     parser = argparse.ArgumentParser(description="Compare two parity rollouts.")
     parser.add_argument("run_a", type=str)
@@ -82,6 +104,7 @@ def main():
         "Differences are magnitudes: Euclidean norm for vectors, rotation angle for orientation.",
         "",
     ]
+    lines += model_lines(a, b)
     summary = {}
     for scenario in scenarios:
         command_gap = float(np.abs(a[f"{scenario}/command"] - b[f"{scenario}/command"]).max())
@@ -99,7 +122,11 @@ def main():
             "|---|---|---|---|---|---|---|---|",
         ]
         summary[scenario] = {"command_gap": command_gap, "applied_thrust_gap": thrust_gap, "travelled_m": travelled}
-        for quantity, unit in QUANTITIES:
+        quantities = QUANTITIES
+        if f"{scenario}/joint_vel" in a.files and f"{scenario}/joint_vel" in b.files:
+            diff["joint speed"] = np.abs(a[f"{scenario}/joint_vel"] - b[f"{scenario}/joint_vel"]).max(axis=1)
+            quantities = QUANTITIES + (("joint speed", "rad/s"),)
+        for quantity, unit in quantities:
             values = diff[quantity]
             cells = [f"{values[1]:.3e}"]
             entry = {"first_step": float(values[1])}

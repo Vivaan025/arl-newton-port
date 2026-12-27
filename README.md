@@ -7,9 +7,11 @@ Status: Phases 0 to 5 are done (see `docs/`). The ported drone matches the PhysX
 and inertia, passes 19 hand-calculation checks, trains under its own task name, and follows the
 PhysX original to within 2.4 cm over a 110 m tumbling flight when given identical commands.
 Phase 5 is done: training matches on reward, and a trained policy scores the same on both
-backends (`docs/phase5_report.md`). Phase 6 is in progress: the navigation task runs on Newton
-and matches PhysX in a scripted flight; its training comparison is not finished
-(`docs/phase6_report.md`). The Crazyflie is not ported yet.
+backends (`docs/phase5_report.md`). Phase 6 is done with one training seed per variant: the
+navigation task runs on Newton, matches PhysX in a scripted flight and trains to the same
+reward and collision rate with the same obstacles (`docs/phase6_report.md`). Phase 7: the
+Crazyflie needs no port (Isaac Lab already runs it on Newton as a plain articulation); a
+comparison script for it exists and has not been run yet.
 
 ## Layout
 
@@ -237,6 +239,20 @@ Training comparison, about 14.5 hours on the RTX 5090. Check `nvidia-smi` first:
     ' > /dev/null 2>&1 &
 
 Progress: `grep -c "Learning iteration" $R/p6_train_nav_*.log`.
+
+## Phase 7: Crazyflie
+
+`CRAZYFLIE_CFG` is a plain articulation with no thruster model, and Isaac Lab already runs it
+on both backends (`isaaclab demo zoo`). Nothing is ported. This compares the stock asset
+between backends under identical propeller forces:
+
+    S=../arl-newton-port/scripts
+    uv run --extra isaacsim python $S/crazyflie_parity.py --backend newton \
+        --out $R/cf_newton.npz 2>&1 | tee $R/cf_newton.log
+    uv run --extra isaacsim python $S/crazyflie_parity.py --backend physx \
+        --out $R/cf_physx.npz 2>&1 | tee $R/cf_physx.log
+    uv run --extra isaacsim python $S/parity_compare.py $R/cf_newton.npz $R/cf_physx.npz \
+        --out $R/cf_parity_report.md
 
 ## Regenerating the asset class
 
