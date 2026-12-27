@@ -9,9 +9,10 @@ PhysX original to within 2.4 cm over a 110 m tumbling flight when given identica
 Phase 5 is done: training matches on reward, and a trained policy scores the same on both
 backends (`docs/phase5_report.md`). Phase 6 is done with one training seed per variant: the
 navigation task runs on Newton, matches PhysX in a scripted flight and trains to the same
-reward and collision rate with the same obstacles (`docs/phase6_report.md`). Phase 7: the
-Crazyflie needs no port (Isaac Lab already runs it on Newton as a plain articulation); a
-comparison script for it exists and has not been run yet.
+reward and collision rate with the same obstacles (`docs/phase6_report.md`). Phase 7 is done:
+the Crazyflie needs no port (Isaac Lab already runs it on Newton as a plain articulation), its
+model and its free fall, hover, climb and yaw match PhysX, and two differences in how it
+rotates after a push are measured and explained (`docs/phase7_report.md`).
 
 ## Layout
 
@@ -254,6 +255,17 @@ between backends under identical propeller forces:
     uv run --extra isaacsim python $S/parity_compare.py $R/cf_newton.npz $R/cf_physx.npz \
         --out $R/cf_parity_report.md
 
+The same on equal terms (propellers at rest, PhysX damping off), and with one Newton substep:
+
+    C="uv run --extra isaacsim python $S/crazyflie_parity.py"
+    $C --backend newton --prop_speed_scale 0 --out $R/cf_newton_noprop.npz
+    $C --backend newton --prop_speed_scale 0 --newton_substeps 1 --out $R/cf_newton_noprop_sub1.npz
+    $C --backend physx --prop_speed_scale 0 --physx_no_damping --out $R/cf_physx_noprop.npz
+    uv run --extra isaacsim python $S/parity_compare.py $R/cf_newton_noprop.npz \
+        $R/cf_physx_noprop.npz --out $R/cf_parity_noprop.md
+    uv run --extra isaacsim python $S/parity_compare.py $R/cf_newton_noprop_sub1.npz \
+        $R/cf_physx_noprop.npz --out $R/cf_parity_noprop_sub1.md
+
 ## Regenerating the asset class
 
 `src/arl_newton_port/assets/newton_multirotor.py` is generated. Edit
@@ -264,5 +276,17 @@ between backends under identical propeller forces:
 
 ## Known differences from the PhysX original
 
-Listed at the top of `src/arl_newton_port/assets/newton_multirotor.py`. This list is extended as
-each phase finds more.
+Listed at the top of `src/arl_newton_port/assets/newton_multirotor.py`. Found in later phases:
+
+- Newton with one substep leads PhysX in position by 0.375 dt times the velocity change; the
+  tasks use four substeps (`docs/phase4_report.md`).
+- With more than one Newton substep, a force is held in a fixed world direction for the whole
+  step. The drone's thrust direction therefore lags its rotation by 0.375 dt on average. The
+  port applies thrust at the centre of mass, so this adds no torque (`docs/phase7_report.md`).
+- Obstacles in the Newton navigation task are kinematic; stock PhysX pins dynamic ones
+  (`docs/phase6_report.md`).
+- Collisions are detected up to one physics step (0.01 s) earlier or later than on PhysX, and
+  the contact force profile differs (`docs/phase6_report.md`).
+- Policies trained on Newton for position tracking ended less precise than PhysX-trained ones
+  (5.4 cm against 2.8 cm); each policy scores the same on both backends. Unexplained
+  (`docs/phase5_report.md`).
