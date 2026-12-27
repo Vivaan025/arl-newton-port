@@ -9,8 +9,9 @@ it measures how closely the stock asset agrees between backends.
 
 Both backends get identical conditions: dt = 0.01 s, gravity -9.81 m/s^2, one drone starting
 at rest at its default pose with the propeller joints at their default speeds, and the same
-force sequence built on the CPU from a fixed seed. Forces act along each propeller body's z
-axis; there is no motor lag and no rotor drag torque.
+force sequence built on the CPU from a fixed seed. Each scenario starts from a reset that is
+written twice with one force-free physics step in between (see ``put_at_rest``). Forces act
+along each propeller body's z axis; there is no motor lag and no rotor drag torque.
 
 Scenarios, 5 s each:
 
@@ -116,8 +117,8 @@ def command_sequences(hover: float) -> dict[str, tuple[torch.Tensor, torch.Tenso
     return sequences
 
 
-def put_at_rest(robot) -> None:
-    """Return the drone to its default pose at rest, propeller joints at their default speeds."""
+def write_default_state(robot) -> None:
+    """Write the default root and joint state and clear the stored wrenches."""
     env_ids = torch.arange(robot.num_instances, device=robot.device)
     data = robot.data
     robot.write_root_pose_to_sim_index(root_pose=data.default_root_pose.torch.clone())
@@ -126,6 +127,42 @@ def put_at_rest(robot) -> None:
     robot.write_joint_velocity_to_sim_index(velocity=data.default_joint_vel.torch.clone())
     robot.reset(env_ids)
     robot.update(DT)
+
+
+def propeller_tilt(robot, prop_ids) -> float:
+    """Largest angle [rad] between a propeller body's z axis and the root body's z axis.
+
+    The propeller joints turn about z, so this is zero whenever the reported body poses are
+    consistent with the root pose.
+    """
+    quat = robot.data.body_link_quat_w.torch[0]  # (bodies, 4) as (x, y, z, w)
+    x, y, z, w = quat.unbind(-1)
+    axis = torch.stack((2.0 * (x * z + w * y), 2.0 * (y * z - w * x), 1.0 - 2.0 * (x * x + y * y)), dim=-1)
+    root_axis = robot.data.root_quat_w.torch[0]
+    rx, ry, rz, rw = root_axis.unbind(-1)
+    root_z = torch.stack((2.0 * (rx * rz + rw * ry), 2.0 * (ry * rz - rw * rx), 1.0 - 2.0 * (rx * rx + ry * ry)))
+    cos = (axis[prop_ids] * root_z).sum(-1).clamp(-1.0, 1.0)
+    return float(torch.acos(cos).max())
+
+
+def put_at_rest(sim, robot, prop_ids) -> tuple[float, float]:
+    """Return the drone to its default state, with body poses that agree with the root pose.
+
+    The forces are given in each propeller body's frame. After a root pose write, a backend may
+    keep reporting the propeller bodies at their old orientation until the next physics step;
+    a force applied then would point along the old orientation. So: write the state, take one
+    physics step with no force so the body poses catch up, and write the state again. The
+    propeller tilt against the root is returned for both moments, as a record of the effect.
+    """
+    write_default_state(robot)
+    tilt_after_write = propeller_tilt(robot, prop_ids)
+    zeros = torch.zeros(robot.num_instances, len(prop_ids), 3, device=robot.device)
+    robot.permanent_wrench_composer.set_forces_and_torques_index(forces=zeros, torques=zeros, body_ids=prop_ids)
+    robot.write_data_to_sim()
+    sim.step()
+    robot.update(DT)
+    write_default_state(robot)
+    return tilt_after_write, propeller_tilt(robot, prop_ids)
 
 
 def read_state(robot) -> dict[str, np.ndarray]:
@@ -142,7 +179,7 @@ def read_state(robot) -> dict[str, np.ndarray]:
 
 def rollout(sim, robot, prop_ids, base_id, commands, yaw_torque) -> dict[str, np.ndarray]:
     """Run one scenario. Row 0 of each state array is the initial state, row n the state after n steps."""
-    put_at_rest(robot)
+    tilts = put_at_rest(sim, robot, prop_ids)
     log = {key: [value] for key, value in read_state(robot).items()}
     forces = torch.zeros(robot.num_instances, len(prop_ids), 3, device=robot.device)
     no_torques = torch.zeros_like(forces)
@@ -168,6 +205,7 @@ def rollout(sim, robot, prop_ids, base_id, commands, yaw_torque) -> dict[str, np
     result["command"] = commands.detach().cpu().numpy()
     result["applied_thrust"] = result["command"].copy()  # no motor model: applied equals commanded
     result["yaw_torque"] = yaw_torque.numpy()
+    result["reset_prop_tilt"] = np.array(tilts)
     return result
 
 
@@ -227,7 +265,9 @@ def main():
             print(
                 f"[CF] {name}: final pos {result['pos'][-1].round(5).tolist()},"
                 f" final ang vel {result['ang_vel_b'][-1].round(5).tolist()},"
-                f" final propeller speeds {result['joint_vel'][-1].round(3).tolist()}"
+                f" final propeller speeds {result['joint_vel'][-1].round(3).tolist()},"
+                f" propeller tilt against root after the reset write {result['reset_prop_tilt'][0]:.4f} rad,"
+                f" after the settling step and second write {result['reset_prop_tilt'][1]:.4f} rad"
             )
 
         out_path = pathlib.Path(args_cli.out)
