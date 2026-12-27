@@ -46,6 +46,21 @@ parser.add_argument(
     default=4,
     help="Newton solver substeps per 0.01 s step. Four matched PhysX for the ARL drone (Phase 4).",
 )
+parser.add_argument(
+    "--newton_integrator", choices=["euler", "rk4", "implicitfast"], default="euler", help="MJWarp integrator."
+)
+parser.add_argument(
+    "--prop_speed_scale",
+    type=float,
+    default=1.0,
+    help="Scale on the config's propeller joint speeds (+-200 rad/s). 0 starts the propellers at rest.",
+)
+parser.add_argument(
+    "--physx_no_damping",
+    action="store_true",
+    help="PhysX only: set linear and angular damping to 0 and lift the angular velocity limit, as the"
+    " ARL Robot 1 config does. The stock Crazyflie config leaves these at the PhysX defaults.",
+)
 add_launcher_args(parser)
 args_cli = parser.parse_args()
 
@@ -81,10 +96,25 @@ def physics_cfg():
     if args_cli.backend == "newton":
         from isaaclab_newton.physics import MJWarpSolverCfg, NewtonCfg
 
-        return NewtonCfg(solver_cfg=MJWarpSolverCfg(), num_substeps=args_cli.newton_substeps)
+        return NewtonCfg(
+            solver_cfg=MJWarpSolverCfg(integrator=args_cli.newton_integrator), num_substeps=args_cli.newton_substeps
+        )
     from isaaclab_isaacsim.physics import PhysxCfg
 
     return PhysxCfg()
+
+
+def drone_cfg():
+    """The stock Crazyflie config, with the changes asked for on the command line."""
+    cfg = replace(CRAZYFLIE_CFG, prim_path="/World/Origin.*/Robot")
+    joint_vel = {name: speed * args_cli.prop_speed_scale for name, speed in cfg.init_state.joint_vel.items()}
+    cfg = replace(cfg, init_state=replace(cfg.init_state, joint_vel=joint_vel))
+    if args_cli.backend == "physx" and args_cli.physx_no_damping:
+        rigid_props = replace(
+            cfg.spawn.rigid_props, linear_damping=0.0, angular_damping=0.0, max_angular_velocity=1.0e5
+        )
+        cfg = replace(cfg, spawn=replace(cfg.spawn, rigid_props=rigid_props))
+    return cfg
 
 
 def command_sequences(hover: float) -> dict[str, tuple[torch.Tensor, torch.Tensor]]:
@@ -219,7 +249,7 @@ def main():
     with launch_simulation(SimpleNamespace(sim=sim_cfg, scene=scene_cfg), args_cli):
         sim = SimulationContext(sim_cfg)
         sim_utils.create_prim("/World/Origin1", "Xform", translation=(0.0, 0.0, 0.0))
-        robot = instantiate(replace(CRAZYFLIE_CFG, prim_path="/World/Origin.*/Robot"))
+        robot = instantiate(drone_cfg())
         _scene = instantiate(scene_cfg)
         sim.reset()
         robot.update(DT)
@@ -253,6 +283,9 @@ def main():
             "meta_device": np.array(str(sim.device)),
             "meta_dt": np.array(DT),
             "meta_newton_substeps": np.array(args_cli.newton_substeps if args_cli.backend == "newton" else 0),
+            "meta_newton_integrator": np.array(args_cli.newton_integrator if args_cli.backend == "newton" else ""),
+            "meta_prop_speed_scale": np.array(args_cli.prop_speed_scale),
+            "meta_physx_no_damping": np.array(args_cli.physx_no_damping),
             "meta_mass": np.array(mass),
             "meta_hover_thrust": np.array(hover),
             "meta_scenarios": np.array(list(command_sequences(hover).keys())),
@@ -269,6 +302,17 @@ def main():
                 f" propeller tilt against root after the reset write {result['reset_prop_tilt'][0]:.4f} rad,"
                 f" after the settling step and second write {result['reset_prop_tilt'][1]:.4f} rad"
             )
+
+        # After the 0.1 s push the drone is torque-free, so its rotation rate should hold.
+        rate = np.linalg.norm(output["pulse_m1/ang_vel_b"], axis=1)
+        speeds = np.abs(output["pulse_m1/joint_vel"]).mean(axis=1)
+        marks = (60, 100, 200, 500)
+        print(
+            "[CF] pulse_m1 rotation rate [rad/s] at t = "
+            + ", ".join(f"{n * DT:.1f} s: {rate[n]:.4f}" for n in marks)
+            + "; mean propeller speed [rad/s] "
+            + ", ".join(f"{speeds[n]:.2f}" for n in marks)
+        )
 
         out_path = pathlib.Path(args_cli.out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
