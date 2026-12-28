@@ -112,9 +112,13 @@ brings back the translation lead of Phase 4 (2.9 cm on the climb).
   base body, whose centre of mass is the vehicle's, so the lagging thrust has no lever arm.
   Phase 4 measured this: after a roll or pitch pulse the rate held and matched PhysX to
   2e-4 rad/s over 5 s.
-- The thrust direction still lags by 0.375 dt on average while the drone rotates. At 10 rad/s
-  that is a tilt of about 0.04 rad of the thrust vector. This is a candidate for the 2.4 cm
-  residual of the tumbling scenario in Phase 4. Not tested.
+- Its translation is not affected either. PhysX also holds a force in one world direction for
+  its single 0.01 s step, so both engines apply the same thrust vector for the same time. The
+  lag is only between that vector and the body poses of the later Newton substeps, and it
+  matters only where a lever arm is taken from those poses. It therefore does not explain the
+  2.4 cm residual of the tumbling scenario in Phase 4, which stays unexplained.
+- Re-aiming the thrust every substep would make Newton more accurate than PhysX, not closer
+  to it. Reasoned from the code, not tested.
 
 ## For users
 

@@ -281,8 +281,10 @@ Listed at the top of `src/arl_newton_port/assets/newton_multirotor.py`. Found in
 - Newton with one substep leads PhysX in position by 0.375 dt times the velocity change; the
   tasks use four substeps (`docs/phase4_report.md`).
 - With more than one Newton substep, a force is held in a fixed world direction for the whole
-  step. The drone's thrust direction therefore lags its rotation by 0.375 dt on average. The
-  port applies thrust at the centre of mass, so this adds no torque (`docs/phase7_report.md`).
+  step, while the body poses of the later substeps move on. A body-frame force applied away
+  from the centre of mass then gives a torque that damps rotation (measured on the Crazyflie).
+  The port applies thrust at the centre of mass, so it is not affected
+  (`docs/phase7_report.md`).
 - Obstacles in the Newton navigation task are kinematic; stock PhysX pins dynamic ones
   (`docs/phase6_report.md`).
 - Collisions are detected up to one physics step (0.01 s) earlier or later than on PhysX, and
