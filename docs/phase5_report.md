@@ -2,7 +2,8 @@
 
 Status: done. Training matches on reward, episode length and crashes. Newton-trained policies end
 less precise in position; a cross-check shows this is a property of the trained policies and not
-of the Newton environment. Why training lands there is not explained.
+of the Newton environment. Why training lands there is not explained. At the default 1500
+iterations the gap is 0.9 cm instead of 2.6 cm (one seed; see "Longer training").
 
 ## Runs
 
@@ -68,6 +69,43 @@ The environments agree for trained policies; they were not compared in the state
 or exploring policy visits (fast tumbling, falls to the crash height), where Phase 4 showed the
 largest open-loop differences. Three seeds per backend cannot separate that from a difference in
 training that happens to line up with backend. Only seed 1 of each backend was cross-checked.
+
+## Longer training: 1500 iterations
+
+Added 2026-12-31. One run per backend with seed 1, 4096 environments and the task's default
+1500 iterations, to see whether the precision gap at 500 iterations is still there
+(`results/p5_long_*.log`; Newton 505 s, PhysX 690 s).
+
+Position error logged during training, mean over 100 iterations:
+
+| Iterations | Newton | PhysX |
+|---|---|---|
+| 400 to 499 | 5.7 cm | 3.8 cm |
+| 500 to 599 | 5.5 cm | 2.9 cm |
+| 900 to 999 | 4.8 cm | 3.8 cm |
+| 1400 to 1499 | 5.0 cm | 4.3 cm |
+
+Newton stays near 4.9 cm from iteration 700. PhysX is at its lowest, 2.9 cm, between
+iterations 500 and 700 and rises again to 4.3 cm. The comparison at 500 iterations met PhysX
+near its lowest point. Mean reward over the last 50 iterations: 190.68 on Newton, 191.11 on
+PhysX.
+
+The two final checkpoints flown on both tasks as in the cross-check above (4096 environments,
+deterministic actions, error after 49 steps; `results/eval1500_*.json`):
+
+| Policy | Flown on | Mean | Median | 95th percentile | Reward sum |
+|---|---|---|---|---|---|
+| PhysX-trained, 1500 iterations | PhysX | 4.15 cm | 3.96 cm | 5.88 cm | 187.233 |
+| PhysX-trained, 1500 iterations | Newton | 4.15 cm | 3.96 cm | 5.88 cm | 187.234 |
+| Newton-trained, 1500 iterations | PhysX | 5.02 cm | 5.01 cm | 5.59 cm | 186.777 |
+| Newton-trained, 1500 iterations | Newton | 5.02 cm | 5.01 cm | 5.59 cm | 186.777 |
+
+- Each policy again scores the same on both backends.
+- The gap between the policies is 0.9 cm, against 2.6 cm at 500 iterations (2.76 and 5.37 cm).
+- The Newton-trained policy has the smaller spread: its 95th percentile is below the
+  PhysX-trained one's.
+- This is one seed. The Newton-trained policy is still the less precise on average, and the
+  reason is not known.
 
 ## Not done
 

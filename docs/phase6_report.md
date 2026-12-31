@@ -4,7 +4,9 @@ Status: done with one training seed per variant. The task runs on Newton and mat
 a scripted flight: same scene, drone state within 0.35 mm before the first collision, depth
 images within 6 mm away from object edges, first collision in the same policy step for 14 of
 16 drones and one step apart for the other two. Trained with the same obstacles, Newton and
-PhysX end at the same reward and collision rate. Seeds 2 and 3 were not completed.
+PhysX end at the same reward and collision rate. Seeds 2 and 3 were not completed. The three
+trained policies flown on both engines collide at rates within 0.4 to 2.7 points of each other,
+Newton lower each time; see "Trained policies flown on both engines".
 
 ## Tasks
 
@@ -156,13 +158,73 @@ at about 00:06 on 2026-12-25 (server time), with no error in their logs; Newton 
 reached iteration 338. They were not rerun. `results/p6_train_nav_*_seed{2,3}.log` are those
 partial logs.
 
+## Trained policies flown on both engines
+
+Added 2026-12-31. No training: the three seed-1 checkpoints (`model_1499.pt`) are each flown for
+one episode on the Newton task and on the PhysX task with kinematic obstacles, by
+`scripts/eval_nav_policy.py`. Both runs use the same seed, so the same start states, targets and
+obstacle layouts. 1024 drones, deterministic actions, obstacle curriculum held at level 5 (the
+policies ended training between 4.9 and 6.0), 99 of the 100 policy steps so that every early end
+is a collision. "Arrived" is flying all 99 steps and finishing within 1.5 m of the target.
+
+| Policy trained on | Seed | Collided, Newton | Collided, PhysX | Arrived, Newton | Arrived, PhysX | Same outcome |
+|---|---|---|---|---|---|---|
+| Newton | 100 | 24.3 % | 25.8 % | 75.2 % | 73.8 % | 909 of 1024 |
+| Stock PhysX | 100 | 22.8 % | 25.5 % | 76.5 % | 74.0 % | 930 of 1024 |
+| Kinematic PhysX | 100 | 26.5 % | 27.9 % | 73.1 % | 71.6 % | 927 of 1024 |
+| Newton | 200 | 21.3 % | 23.8 % | 78.1 % | 75.5 % | 918 of 1024 |
+| Stock PhysX | 200 | 21.6 % | 22.5 % | 78.0 % | 77.2 % | 931 of 1024 |
+| Kinematic PhysX | 200 | 23.6 % | 25.8 % | 75.8 % | 73.6 % | 920 of 1024 |
+| Stock PhysX, repeat | 100 | 24.2 % | 24.6 % | 75.5 % | 75.0 % | 938 of 1024 |
+
+Drones that arrive finish 0.38 to 0.41 m from the target on both engines.
+
+### A run does not repeat exactly on either engine
+
+The last row repeats the second with nothing changed except that the trace was recorded. Each
+engine compared with its own repeat:
+
+| Compared | Collision rates | Drones with a different outcome |
+|---|---|---|
+| Newton, run 1 against run 2 | 22.8 % and 24.2 % | 81 |
+| PhysX, run 1 against run 2 | 25.5 % and 24.6 % | 83 |
+| Newton against PhysX, four combinations of the runs | | 85 to 94 |
+
+So about 8 % of drones change outcome between two runs of one engine, and 8 to 9 % between the
+engines. The policy steers from a depth image, and a small difference in the path is amplified:
+the position difference between the engines has a median of 0.16 mm after the first policy
+step, 4.9 mm after 20 and 42 mm after 40 (90th percentile 279 mm).
+
+### Where the engines disagree
+
+From the traces of the repeat run (position and contact force at every collision check):
+
+- 45 drones collided only on PhysX and 41 only on Newton. At that step the two engines' drones
+  were already apart: by more than 20 cm in 56 of the 86 cases and by less than 2 cm in 2.
+  The disagreements are different paths, not one position judged differently.
+- The contact force at the check that ended an episode has the same distribution: median
+  54.5 N on Newton and 55.0 N on PhysX, minimum 1.01 N on both.
+- Contacts below the 1 N threshold that did not end the episode: 2 drones on Newton, 4 on
+  PhysX, of which 2 on each engine never collided afterwards.
+
+### The remaining bias
+
+Newton has the lower collision rate in all 7 pairs, by 0.4 to 2.7 points, 1.7 on average. Over
+the 7 pairs, 407 drones collided only on PhysX and 288 only on Newton, which chance does not
+explain. The size is the same as the change between two runs of one engine (1.4 points on Newton,
+0.9 on PhysX). Its cause was not found: the checks above rule out the collision threshold and a
+touch seen by one engine and missed by the other at the same position.
+
+Files: `results/navpol_*` and `results/navtrace_*`.
+
 ## Not done
 
 - Training seeds 2 and 3. The comparison rests on one seed per variant.
-- A trained policy flown on both engines (the Phase 5 cross-check, for this task).
 - The viewer: a Newton run with `--viz viser` was started on 2026-12-24; what it showed was not
   recorded.
 - The one-step collision timing difference is measured but not traced to its cause.
+- The 1.7-point lower collision rate on Newton for trained policies is measured but not explained.
+  Each engine was repeated once; more repeats would give the size of the bias more exactly.
 - Only kinematic obstacles were compared in the scripted flight. Newton against the stock PhysX
   task is compared through training only.
 - rl_games and skrl configs are registered and untested.

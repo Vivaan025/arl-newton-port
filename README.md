@@ -216,6 +216,16 @@ Scripted-flight parity (16 drones flying straight ahead into the obstacles):
     $RUN python ../arl-newton-port/scripts/nav_compare.py $R/nav_newton.npz \
         $R/nav_physx_kinematic.npz --out $R/nav_parity_report.md
 
+Trained policies flown on both engines (no training; about a minute per run). `$CK` is a
+`model_*.pt` from a navigation training run; add `--trace <file>.npz` to record the position and
+contact force at every collision check:
+
+    E="$RUN python ../arl-newton-port/scripts/eval_nav_policy.py"
+    $E --task $NW --checkpoint $CK --out $R/navpol_on_newton.json > $R/navpol_on_newton.log 2>&1
+    $E --task $PK --checkpoint $CK --out $R/navpol_on_physx.json  > $R/navpol_on_physx.log 2>&1
+    $RUN python ../arl-newton-port/scripts/eval_nav_compare.py $R/navpol_on_newton.json \
+        $R/navpol_on_physx.json
+
 Smoke training:
 
     $RUN isaaclab train --rl_library rsl_rl --task $NW --num_envs 64 --max_iterations 5 \
@@ -290,6 +300,9 @@ Listed at the top of `src/arl_newton_port/assets/newton_multirotor.py`. Found in
   (`docs/phase6_report.md`).
 - Collisions are detected up to one physics step (0.01 s) earlier or later than on PhysX, and
   the contact force profile differs (`docs/phase6_report.md`).
-- Policies trained on Newton for position tracking ended less precise than PhysX-trained ones
-  (5.4 cm against 2.8 cm); each policy scores the same on both backends. Unexplained
-  (`docs/phase5_report.md`).
+- Trained navigation policies collide 1.7 points less often on Newton than on PhysX on average
+  (7 paired runs, 0.4 to 2.7 points). Two runs of one engine differ by about as much. Unexplained
+  (`docs/phase6_report.md`).
+- Policies trained on Newton for position tracking ended less precise than PhysX-trained ones:
+  5.4 cm against 2.8 cm after 500 iterations, 5.0 cm against 4.2 cm after the default 1500 (one
+  seed). Each policy scores the same on both backends. Unexplained (`docs/phase5_report.md`).
