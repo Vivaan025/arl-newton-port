@@ -37,12 +37,16 @@ parser.add_argument("--num_envs", type=int, default=1024)
 parser.add_argument("--seed", type=int, default=100, help="Environment seed; use the same one on both tasks.")
 parser.add_argument("--level", type=int, default=5, help="Obstacle curriculum level held for the run (0 to 9).")
 parser.add_argument("--sim_device", type=str, default="cuda:0")
+parser.add_argument(
+    "--trace", type=str, default=None, help="Optional .npz path for the per-step drone position and contact force."
+)
 add_launcher_args(parser)
 args_cli = parser.parse_args()
 
 """Everything below runs after the arguments are parsed."""
 
 import gymnasium as gym
+import numpy as np
 import torch
 
 import isaaclab_tasks  # noqa: F401
@@ -106,6 +110,23 @@ def main():
 
         task.curriculum_manager.compute = compute_and_pin
 
+        # A collided drone is reset inside step(), so its position and contact force at the moment
+        # of the collision check are gone when step() returns. Record them at the check: the drone
+        # position and the largest contact force over the bodies and the sensor history.
+        contact = task.scene.sensors["contact_forces"]
+        trace = {"pos": [], "contact": []}
+        compute_terminations = task.termination_manager.compute
+
+        def compute_and_record():
+            result = compute_terminations()
+            if args_cli.trace is not None:
+                forces = as_torch(contact.data.net_normal_forces_w_history)
+                trace["contact"].append(forces.norm(dim=-1).flatten(1).max(dim=1).values.cpu().numpy().copy())
+                trace["pos"].append((as_torch(robot.data.root_pos_w) - task.scene.env_origins).cpu().numpy().copy())
+            return result
+
+        task.termination_manager.compute = compute_and_record
+
         def distance_to_target() -> torch.Tensor:
             target = task.command_manager.get_command("target_pose")[:, :3]
             position = as_torch(robot.data.root_pos_w) - task.scene.env_origins
@@ -113,6 +134,7 @@ def main():
 
         with torch.inference_mode():
             obs, _ = env.reset()
+            trace["pos"].clear(), trace["contact"].clear()  # keep only the checks made by the steps below
             start_distance = distance_to_target().clone()
             total_reward = torch.zeros(task.num_envs, device=task.device)
             ended = torch.zeros(task.num_envs, dtype=torch.bool, device=task.device)
@@ -163,6 +185,15 @@ def main():
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(text)
         print(f"[NAVPOL] wrote {out}", flush=True)
+        if args_cli.trace is not None:
+            # Row k - 1 is the collision check of policy step k; valid for a drone up to its end step.
+            np.savez_compressed(
+                args_cli.trace,
+                pos=np.stack(trace["pos"]),
+                contact=np.stack(trace["contact"]),
+                end_step=end_step.cpu().numpy(),
+            )
+            print(f"[NAVPOL] wrote {args_cli.trace}", flush=True)
         env.close()
 
 
