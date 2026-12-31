@@ -167,6 +167,9 @@ substeps remove it, and the task uses four (`docs/phase4_report.md`):
 
 ## Phase 5: training comparison
 
+Resets during a run are compared with `scripts/reset_parity.py` and `scripts/reset_compare.py`;
+the commands are at the top of each script.
+
 Three seeds, 4096 environments, 500 iterations, the settings of the PhysX runs
 `baseline_seed1..3`. Check `nvidia-smi` first. One seed at a time, in the background:
 
@@ -225,6 +228,12 @@ contact force at every collision check:
     $E --task $PK --checkpoint $CK --out $R/navpol_on_physx.json  > $R/navpol_on_physx.log 2>&1
     $RUN python ../arl-newton-port/scripts/eval_nav_compare.py $R/navpol_on_newton.json \
         $R/navpol_on_physx.json
+
+Collision size of the drone (801 drones at rest, 0.5 mm apart in distance from a wall):
+
+    G="$RUN python ../arl-newton-port/scripts/graze_test.py"
+    $G --task $NW --yaw 0 --out $R/graze_newton_yaw0.npz 2>&1 | grep GRAZE
+    $G --task $PK --yaw 0 --out $R/graze_physx_yaw0.npz  2>&1 | grep GRAZE
 
 Smoke training:
 

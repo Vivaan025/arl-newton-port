@@ -207,13 +207,35 @@ From the traces of the repeat run (position and contact force at every collision
 - Contacts below the 1 N threshold that did not end the episode: 2 drones on Newton, 4 on
   PhysX, of which 2 on each engine never collided afterwards.
 
+### Collision size of the drone
+
+`scripts/graze_test.py` places 801 drones at rest outside the back wall, level, 0.5 mm apart in
+distance from the wall's outer face (50 to 450 mm), takes one physics step and reads the contact
+force on every body. No policy and no flight.
+
+| Yaw | Farthest drone with a contact force, Newton | PhysX |
+|---|---|---|
+| 0 deg | 249.5 mm | 250.0 mm (249.5 mm for a force above 1 N) |
+| 45 deg | 353.5 mm | 353.5 mm |
+
+- The drone's collision shape reaches the same distance on both engines, to within the 0.5 mm
+  step: 250 mm ahead and 250 mm times the square root of 2 on the diagonal, a 0.5 m square.
+- Every nearer drone has a force on both engines, and only `base_link` is ever in contact; the
+  four propeller bodies never are.
+- The force for the same overlap differs (largest 219 N on Newton, 116 N on PhysX at yaw 0),
+  as in the scripted flight. Both are far above the 1 N threshold.
+
+Files: `results/graze_*`.
+
 ### The remaining bias
 
 Newton has the lower collision rate in all 7 pairs, by 0.4 to 2.7 points, 1.7 on average. Over
 the 7 pairs, 407 drones collided only on PhysX and 288 only on Newton, which chance does not
 explain. The size is the same as the change between two runs of one engine (1.4 points on Newton,
-0.9 on PhysX). Its cause was not found: the checks above rule out the collision threshold and a
-touch seen by one engine and missed by the other at the same position.
+0.9 on PhysX). Its cause was not found: the checks above rule out the collision threshold, the
+collision size of the drone, and a touch seen by one engine and missed by the other at the same
+position. What is left is how the paths separate near obstacles, including the depth image at
+object edges, where the scripted-flight comparison already showed the larger differences.
 
 Files: `results/navpol_*` and `results/navtrace_*`.
 
