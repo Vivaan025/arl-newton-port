@@ -120,6 +120,16 @@ brings back the translation lead of Phase 4 (2.9 cm on the climb).
 - Re-aiming the thrust every substep would make Newton more accurate than PhysX, not closer
   to it. Reasoned from the code, not tested.
 
+## Upstream status
+
+The substep finding was reported to Isaac Lab as issue #9968, with a standalone reproduction
+(https://github.com/Vivaan025/newton-substep-wrench-repro) that shows it on `main` and on
+v3.1.0. The cause was confirmed in the source: the asset rotates the body-frame wrench once per
+step and the backend restores that world vector before every substep. It was fixed on `main`
+on 2026-12-30 in pull request #10004 (commit `565148a38`), which rotates body-frame wrenches
+with the current body pose on every substep. v3.1.0, which this port targets, does not have
+the fix, so the advice below still applies there.
+
 ## For users
 
 - On Newton with more than one substep, a force given in a body frame and applied away from
@@ -133,7 +143,8 @@ brings back the translation lead of Phase 4 (2.9 cm on the climb).
 
 - No thruster model or task for the Crazyflie; upstream has none at this tag to port.
 - The reset effect on PhysX described under Method is worked around, not explained.
-- The substep explanation is not confirmed in the Newton manager's code.
+- The `rk4` case: upstream's fix (below) re-aims the force once per substep, not once per
+  integrator stage, so some decay remains with that integrator.
 - `random` differs by metres in every configuration; the forces are large enough to tumble the
   drone within the first second, and the runs were not analysed further.
 

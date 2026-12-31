@@ -284,7 +284,8 @@ Listed at the top of `src/arl_newton_port/assets/newton_multirotor.py`. Found in
   step, while the body poses of the later substeps move on. A body-frame force applied away
   from the centre of mass then gives a torque that damps rotation (measured on the Crazyflie).
   The port applies thrust at the centre of mass, so it is not affected
-  (`docs/phase7_report.md`).
+  (`docs/phase7_report.md`). Reported as Isaac Lab issue #9968 and fixed on `main` in #10004;
+  v3.1.0 does not have the fix.
 - Obstacles in the Newton navigation task are kinematic; stock PhysX pins dynamic ones
   (`docs/phase6_report.md`).
 - Collisions are detected up to one physics step (0.01 s) earlier or later than on PhysX, and
