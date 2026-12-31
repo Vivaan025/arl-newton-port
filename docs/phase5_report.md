@@ -70,6 +70,34 @@ or exploring policy visits (fast tumbling, falls to the crash height), where Pha
 largest open-loop differences. Three seeds per backend cannot separate that from a difference in
 training that happens to line up with backend. Only seed 1 of each backend was cross-checked.
 
+## Resets during a run
+
+Added 2026-12-31. Training resets every drone many times; the checks above start from a fresh
+simulation or fly one episode. `scripts/reset_parity.py` drives 64 drones on each task with one
+fixed sequence of random actions for 170 policy steps and logs the state, the thrust of each
+motor and the reward after every step. Without a controller the drones tip over and fall below
+the crash height, so every reset here is a crash reset; no drone reached the 50-step time-out.
+
+| Run | Actions | Resets, Newton | Resets, PhysX | At the same step and drone |
+|---|---|---|---|---|
+| `reset_*` | uniform in +/- 0.3 | 839 | 839 | 839 |
+| `reset_gentle_*` | uniform in +/- 0.02 | 682 | 682 | 682 |
+
+Largest difference between the backends over the 64 drones, first episode against the later
+ones (`results/reset_compare.txt`, `results/reset_gentle_compare.txt`):
+
+| Quantity | At the reset | 5 steps on, episode 1 | 5 steps on, later episodes | 20 steps on, episode 1 | 20 steps on, later episodes |
+|---|---|---|---|---|---|
+| Position, +/- 0.3 | 0 | 2.2e-5 m | 1.4e-5 to 2.4e-5 m | | |
+| Position, +/- 0.02 | 0 | 1.5e-5 m | 0.7e-5 to 2.6e-5 m | 4.7e-4 m | 3.6e-4 to 9.2e-4 m |
+| Applied thrust, both | 0 | 0 | 0 | 0 | 0 |
+
+- The state straight after a reset is identical on the two backends: position, orientation,
+  velocities and thrust differ by exactly 0 in every episode.
+- The flight after a mid-run reset differs between the backends by the same order as the
+  flight from a fresh simulation: under a millimetre after 20 steps in every episode.
+- So the reset path is not a source of the precision gap. The time-out reset was not exercised.
+
 ## Longer training: 1500 iterations
 
 Added 2026-12-31. One run per backend with seed 1, 4096 environments and the task's default
